@@ -57,6 +57,9 @@ upload_store.ensure()
 app = FastAPI(title="video")
 
 
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+
 class UrlType(Enum):
     Image = "image"
     Video = "video"
@@ -94,6 +97,42 @@ class UrlType(Enum):
         if util.SoundCloud().is_track(url):
             return cls.Video
 
+        # Dropbox / Google Drive の共有リンクはプレビュー用の HTML を返すので、
+        # HEAD ではなく convert() で書き換えた先を見る
+        for drive in (util.Dropbox(), util.GoogleDrive()):
+            if drive.is_file(url):
+                return await cls._from_direct_file(drive.direct_url(url))
+
+        return await cls._probe(url)
+
+    @classmethod
+    async def _from_direct_file(cls, direct: str) -> "UrlType":
+        """書き換え済みの Dropbox / Google Drive のファイル URL の種別
+
+        拡張子で画像と分かるものは画像。それ以外は Range つき GET で Content-Type を見る
+        (Dropbox は HEAD に application/json を返す)。分からなければ動画と見做す。
+        """
+        path = direct.split("?", 1)[0].lower()
+        if path.endswith(IMAGE_EXTENSIONS):
+            return cls.Image
+        async with httpx.AsyncClient(follow_redirects=True) as client:
+            try:
+                async with client.stream(
+                    "GET",
+                    direct,
+                    headers={"Accept": "*/*", "Range": "bytes=0-0"},
+                    timeout=5.0,
+                ) as response:
+                    content_type = response.headers.get("content-type", "")
+            except httpx.RequestError:
+                logger.warning(f"Failed to fetch URL header: {direct}")
+                return cls.Video
+        if content_type.startswith("image/"):
+            return cls.Image
+        return cls.Video
+
+    @classmethod
+    async def _probe(cls, url: str) -> "UrlType":
         # 画像?
         if url.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")):
             return cls.Image
@@ -372,6 +411,13 @@ async def convert(url: str, p: int | None = None) -> str:
     >>> asyncio.run(convert("https://www.iwara.tv/video/rdcIORhbbfaf15"))
     'https://nicovrc.net/?url=https://www.iwara.tv/video/rdcIORhbbfaf15'
 
+    Dropbox / Google Drive の公開共有リンクはファイル本体の URL にする
+    >>> asyncio.run(convert("https://www.dropbox.com/scl/fi/abc123/a.mp4?rlkey=xyz&dl=0"))
+    'https://dl.dropboxusercontent.com/scl/fi/abc123/a.mp4?rlkey=xyz'
+
+    >>> asyncio.run(convert("https://drive.google.com/file/d/abc123/view?usp=sharing"))
+    'https://drive.usercontent.google.com/download?id=abc123&export=download&confirm=t'
+
     それ以外はそのまま返す
     >>> asyncio.run(convert("https://www.youtube.com/watch?v=abcd"))
     'https://www.youtube.com/watch?v=abcd'
@@ -428,6 +474,18 @@ async def convert(url: str, p: int | None = None) -> str:
             raise HTTPException(
                 status_code=502, detail="Failed to resolve SoundCloud track"
             )
+
+    # Dropbox / Google Drive: 公開共有リンクを、ファイル本体を返す URL に書き換える
+    dropbox = util.Dropbox()
+    if dropbox.is_file(url):
+        direct = dropbox.direct_url(url)
+        logger.info(f"Dropbox file: {url} -> {direct}")
+        return direct
+    gdrive = util.GoogleDrive()
+    if gdrive.is_file(url):
+        direct = gdrive.direct_url(url)
+        logger.info(f"Google Drive file: {url} -> {direct}")
+        return direct
 
     # それ以外はそのまま返す
     return url

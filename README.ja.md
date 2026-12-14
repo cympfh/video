@@ -61,6 +61,18 @@ https://s.cympfh.cc/video?url=https://soundcloud.com/forss/flickermood&effect=ci
 https://s.cympfh.cc/video?url=https://soundcloud.com/forss/flickermood&audio=1
 ```
 
+**Dropbox**
+```
+https://s.cympfh.cc/video?url=https://www.dropbox.com/scl/fi/gpossgymiiapbn491lefk/GeoPatterns.mp4?rlkey=uptyd4uv0boay4ltjwsebju3d&dl=0
+```
+公開共有されているファイル（`/s/...` と `/scl/fi/...?rlkey=...`）を、ファイル本体を返す `dl.dropboxusercontent.com` へリダイレクトします。Range リクエストに対応しています。`rlkey` は URL に残っている必要があります。音声ファイルも同じように再生でき、画像ファイルは静止画として表示します。フォルダ（`/sh/`、`/scl/fo/`）は非対応です。
+
+**Google Drive**
+```
+https://s.cympfh.cc/video?url=https://drive.google.com/file/d/1NAcyYvzOOUINBYuFLtCiRMN5Kk61n-or/view?usp=sharing
+```
+公開共有されているファイル（`/file/d/<id>/view`、`open?id=<id>`、`uc?id=<id>`）を、ファイル本体を Range 対応で返す `drive.usercontent.google.com/download` へリダイレクトします。音声ファイルも同じように再生でき、画像ファイルは静止画として表示します。フォルダと Google ドキュメント形式のファイルは非対応で、公開共有されていないファイルは再生できません。
+
 ### 🖼️ 画像
 
 **単一画像:**
