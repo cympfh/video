@@ -63,9 +63,9 @@ https://s.cympfh.cc/video?url=https://soundcloud.com/forss/flickermood&audio=1
 
 **Dropbox**
 ```
-https://s.cympfh.cc/video?url=https://www.dropbox.com/scl/fi/gpossgymiiapbn491lefk/GeoPatterns.mp4?rlkey=uptyd4uv0boay4ltjwsebju3d&dl=0
+https://s.cympfh.cc/video?url=https://www.dropbox.com/scl/fi/gpossgymiiapbn491lefk/GeoPatterns.mp4?rlkey=uptyd4uv0boay4ltjwsebju3d%26dl=0
 ```
-公開共有されているファイル（`/s/...` と `/scl/fi/...?rlkey=...`）を、ファイル本体を返す `dl.dropboxusercontent.com` へリダイレクトします。Range リクエストに対応しています。`rlkey` は URL に残っている必要があります。音声ファイルも同じように再生でき、画像ファイルは静止画として表示します。フォルダ（`/sh/`、`/scl/fo/`）は非対応です。
+公開共有されているファイル（`/s/...` と `/scl/fi/...?rlkey=...`）を、ファイル本体を返す `dl.dropboxusercontent.com` へリダイレクトします。Range リクエストに対応しています。`rlkey` は URL に残っている必要があります。音声ファイルも同じように再生でき、画像ファイルは静止画として表示します。フォルダ（`/sh/`、`/scl/fo/`）は非対応です。共有リンクに `&` が含まれる場合は、`url=` に入れるときに `%26` へ（`?` は `%3F` へ）パーセントエンコードしてください。そうしないと、リンクの残りが `/video` の別のクエリパラメータとして読まれます。
 
 **Google Drive**
 ```

@@ -182,6 +182,22 @@ def _trusted_upload_hosts(request: Request) -> set[str]:
     return hosts
 
 
+def _direct_file_url(url: str) -> str:
+    """Dropbox / Google Drive の共有リンクならファイル本体の URL、それ以外はそのまま
+
+    >>> _direct_file_url("https://www.dropbox.com/scl/fi/abc/a.jpg?rlkey=xyz&dl=0")
+    'https://dl.dropboxusercontent.com/scl/fi/abc/a.jpg?rlkey=xyz'
+    >>> _direct_file_url("https://drive.google.com/file/d/abc/view?usp=sharing")
+    'https://drive.usercontent.google.com/download?id=abc&export=download&confirm=t'
+    >>> _direct_file_url("https://example.com/a.jpg")
+    'https://example.com/a.jpg'
+    """
+    for drive in (util.Dropbox(), util.GoogleDrive()):
+        if drive.is_file(url):
+            return drive.direct_url(url)
+    return url
+
+
 def _local_upload(url: str, request: Request) -> Path | None:
     """Local file for a trusted upload URL, or None when ``url`` is not one."""
     try:
@@ -240,8 +256,11 @@ async def root(
             local = _local_upload(item, request)
             if local is not None:
                 local_paths[item] = str(local)
+        # Dropbox / Google Drive の共有リンクは、ファイル本体の URL から画像を取る
+        urls = [_direct_file_url(item) for item in url]
+        local_paths = {_direct_file_url(k): v for k, v in local_paths.items()}
         return await istream.get_slideshow(
-            urls=url,
+            urls=urls,
             duration=interval,
             loop_count=loop,
             local_paths=local_paths or None,
@@ -303,8 +322,11 @@ async def root(
             if local is not None:
                 logger.info(f"Streaming an uploaded image: {local.name}")
                 return await istream.get(path=str(local))
-            logger.info(f"Streaming an image: {url}")
-            return await istream.get(url=url)
+            # Dropbox / Google Drive の共有リンクはプレビュー用 HTML なので、
+            # ファイル本体の URL から画像を取る
+            image_url = _direct_file_url(url)
+            logger.info(f"Streaming an image: {image_url}")
+            return await istream.get(url=image_url)
 
         case UrlType.YouTubeSearch:
             url_part = url[2:]  # y! の後の部分を取得
@@ -890,6 +912,61 @@ def _effect_off_reaches_soundcloud() -> list:
                 client.get("/video", params={**base, "effect": value})
     finally:
         soundcloud_video = original
+    return seen
+
+
+def _drive_image_uses_direct_url() -> list:
+    """Dropbox / Google Drive の画像共有リンクは、ファイル本体の URL を画像ストリームに渡す
+
+    >>> _drive_image_uses_direct_url()
+    ['https://dl.dropboxusercontent.com/scl/fi/abc/a.png?rlkey=xyz', 'https://dl.dropboxusercontent.com/scl/fi/abc/a.png?rlkey=xyz', 'https://drive.usercontent.google.com/download?id=abc&export=download&confirm=t', ['https://dl.dropboxusercontent.com/scl/fi/abc/a.png?rlkey=xyz', 'https://drive.usercontent.google.com/download?id=def&export=download&confirm=t'], 307]
+    """
+    from fastapi.testclient import TestClient
+
+    seen = []
+    original_get, original_slideshow = istream.get, istream.get_slideshow
+    original_probe = UrlType._from_direct_file
+
+    async def fake_get(path=None, url=None):
+        seen.append(url)
+        return Response(status_code=204)
+
+    async def fake_slideshow(urls, duration, loop_count, local_paths=None):
+        seen.append(urls)
+        return Response(status_code=204)
+
+    async def fake_probe(cls, direct):
+        return cls.Image
+
+    istream.get, istream.get_slideshow = fake_get, fake_slideshow
+    UrlType._from_direct_file = classmethod(fake_probe)
+    try:
+        with TestClient(app) as client:
+            dbx = "https://www.dropbox.com/scl/fi/abc/a.png?rlkey=xyz&dl=0"
+            gd = "https://drive.google.com/open?id=abc"
+            client.get("/video", params={"url": dbx})
+            client.get(
+                "/video",
+                params={"url": "https://dl.dropboxusercontent.com/scl/fi/abc/a.png?rlkey=xyz"},
+            )
+            client.get("/video", params={"url": gd})
+            client.get(
+                "/video",
+                params=[
+                    ("url", dbx),
+                    ("url", "https://drive.google.com/file/d/def/view"),
+                ],
+            )
+            # 動画なら直接ファイルへリダイレクト
+            async def fake_video(cls, direct):
+                return cls.Video
+
+            UrlType._from_direct_file = classmethod(fake_video)
+            r = client.get("/video", params={"url": dbx}, follow_redirects=False)
+            seen.append(r.status_code)
+    finally:
+        istream.get, istream.get_slideshow = original_get, original_slideshow
+        UrlType._from_direct_file = original_probe
     return seen
 
 

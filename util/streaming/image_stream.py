@@ -28,6 +28,7 @@ logger = logging.getLogger("uvicorn")
 class ImageStream:
     MAX_SECONDS = 1 * 60 * 60  # hours
     MAX_NUM_PROCESSES = 4
+    IMAGE_PLAYLIST_TIMEOUT = 30.0  # 画像ストリームのプレイリストを待つ上限 (秒)
     BASE_DIR = Path("stream")
 
     processes = {}  # stream_key -> {'process': Popen, 'last_access': float}
@@ -643,11 +644,25 @@ class ImageStream:
 
         logger.info(f"Creating new stream for: {stream_key}")
         self._cleanup_old_processes()
-        _ = self.stream(path, stream_key)
+        process = self.stream(path, stream_key)
         playlist = f"./stream/{stream_key}/index.m3u8"
 
         logger.info(f"Waiting for playlist creation: {playlist}")
+        deadline = time.monotonic() + self.IMAGE_PLAYLIST_TIMEOUT
         while not os.path.exists(playlist) or os.path.getsize(playlist) <= 0:
+            # ffmpeg が落ちたとき、または (壊れた画像を -loop 1 で読み続けて)
+            # 落ちずにいつまでもプレイリストを作らないときは諦める
+            timed_out = time.monotonic() > deadline
+            if process.poll() is not None or timed_out:
+                logger.error(f"ffmpeg exited before creating playlist: {playlist}")
+                shutil.rmtree(self.BASE_DIR / stream_key, ignore_errors=True)
+                self.processes.pop(stream_key, None)
+                if process.poll() is None:
+                    process.kill()
+                raise HTTPException(
+                    status_code=504 if timed_out else 502,
+                    detail="Failed to build image stream",
+                )
             await asyncio.sleep(0.1)
 
         logger.info(
@@ -729,12 +744,28 @@ class ImageStream:
         # スライドショーストリーム作成
         logger.info(f"Creating slideshow stream: {stream_key} (loop={loop_count})")
         self._cleanup_old_processes()
-        _ = self.stream_slideshow(image_paths, stream_key, duration, loop_count)
+        process = self.stream_slideshow(
+            image_paths, stream_key, duration, loop_count
+        )
 
         # プレイリスト作成待ち
         playlist = f"./stream/{stream_key}/index.m3u8"
         logger.info(f"Waiting for playlist creation: {playlist}")
+        deadline = time.monotonic() + self.IMAGE_PLAYLIST_TIMEOUT
         while not os.path.exists(playlist) or os.path.getsize(playlist) <= 0:
+            # ffmpeg が落ちたとき、または (壊れた画像を -loop 1 で読み続けて)
+            # 落ちずにいつまでもプレイリストを作らないときは諦める
+            timed_out = time.monotonic() > deadline
+            if process.poll() is not None or timed_out:
+                logger.error(f"ffmpeg exited before creating playlist: {playlist}")
+                shutil.rmtree(self.BASE_DIR / stream_key, ignore_errors=True)
+                self.processes.pop(stream_key, None)
+                if process.poll() is None:
+                    process.kill()
+                raise HTTPException(
+                    status_code=504 if timed_out else 502,
+                    detail="Failed to build image stream",
+                )
             await asyncio.sleep(0.1)
 
         logger.info(

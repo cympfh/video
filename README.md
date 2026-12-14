@@ -65,9 +65,9 @@ https://s.cympfh.cc/video?url=https://soundcloud.com/forss/flickermood&audio=1
 
 **Dropbox**
 ```
-https://s.cympfh.cc/video?url=https://www.dropbox.com/scl/fi/gpossgymiiapbn491lefk/GeoPatterns.mp4?rlkey=uptyd4uv0boay4ltjwsebju3d&dl=0
+https://s.cympfh.cc/video?url=https://www.dropbox.com/scl/fi/gpossgymiiapbn491lefk/GeoPatterns.mp4?rlkey=uptyd4uv0boay4ltjwsebju3d%26dl=0
 ```
-Publicly shared files (`/s/...` and `/scl/fi/...?rlkey=...`) are redirected to the file itself on `dl.dropboxusercontent.com`, which supports Range requests. The `rlkey` must stay in the URL. Audio files work the same way; image files are shown as a still image. Folders (`/sh/`, `/scl/fo/`) are not supported.
+Publicly shared files (`/s/...` and `/scl/fi/...?rlkey=...`) are redirected to the file itself on `dl.dropboxusercontent.com`, which supports Range requests. The `rlkey` must stay in the URL. Audio files work the same way; image files are shown as a still image. Folders (`/sh/`, `/scl/fo/`) are not supported. If the share link contains `&`, percent-encode it as `%26` (and `?` as `%3F`) when putting it in `url=`; otherwise the rest of the link is read as separate query parameters of `/video`.
 
 **Google Drive**
 ```
