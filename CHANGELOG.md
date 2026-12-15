@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Dropbox and Google Drive public file share links play: `/video?url=` redirects to the direct file URL (`dl.dropboxusercontent.com/...` with `rlkey` kept; `drive.usercontent.google.com/download?id=...&export=download&confirm=t`), both Range-capable. Audio files play the same way; image files are shown as a still image. Folders are not supported.
 - SoundCloud video takes `&effect=wave|spectrum|circle|volume` to overlay an audio-reactive rainbow waveform, rainbow block frequency bars, a rainbow waveform ring around a circular artwork, or level meters (ffmpeg filters only; 15 fps, libx264 veryfast). Without `effect`, or with `effect=` / `effect=off`, nothing changes. Unsupported names are 400 for any URL; a supported `effect` is ignored for other sites and with `&audio=1`.
 - SoundCloud tracks play as video by default: the track artwork as a still 16:9 frame (blurred background, black without artwork) with the audio, as h264 + aac HLS encoded faster than real time. The redirect happens once the first 4-second segment exists, and the playlist carries `#EXT-X-START:TIME-OFFSET=0` so late joiners also start from the beginning. `&audio=1` keeps the old audio-only redirect.
 - SoundCloud track URLs resolve to their HLS audio stream via the public api-v2 (client_id is scraped from soundcloud.com and refreshed on 401/403). Public tracks only; playlists and profiles are passed through unchanged.
